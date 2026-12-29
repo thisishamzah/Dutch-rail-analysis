@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: stg_rail__stops
+    description: One row per train and stop, with planned times, delays in minutes and cancellations. Without replacement buses.
+  - name: stg_rail__stations
+    description: One row per railway station.
+  - name: stg_rail__disruptions
+    description: One row per disruption, with the affected stations as a list.
+  - name: stg_knmi__weather
+    description: One row per weather station and hour, in degrees, millimetres and km/h.
+  - name: stg_knmi__weather_stations
+    description: One row per weather station.

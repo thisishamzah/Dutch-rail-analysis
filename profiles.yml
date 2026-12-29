@@ -1,0 +1,8 @@
+rail:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: rail.duckdb
+      external_root: data/marts
+      threads: 4

@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: rail
+    description: Rijden de Treinen open data, https://www.rijdendetreinen.nl/en/open-data
+    config:
+      meta:
+        external_location: "read_csv('data/raw/{name}-*.csv', header=true, delim=',', all_varchar=true, union_by_name=true)"
+    tables:
+      - name: services
+        description: Every stop of every passenger train and replacement bus, with delays and cancellations.
+        config:
+          meta:
+            external_location: "read_csv('data/raw/{name}-*.csv.gz', header=true, delim=',', all_varchar=true, union_by_name=true)"
+      - name: stations
+        description: Railway stations as of September 2023, including the foreign ones.
+      - name: disruptions
+        description: Disruptions as announced by NS.
+
+  - name: knmi
+    description: KNMI hourly weather, https://www.knmi.nl/nederland-nu/klimatologie/uurgegevens
+    tables:
+      - name: weather
+        description: Hourly measurements per weather station.
+        config:
+          meta:
+            external_location: "read_csv('data/raw/{name}-*.csv', header=true, delim=',', all_varchar=true, union_by_name=true)"
+      - name: weather_stations
+        description: The weather stations in scripts/download.py.
+        config:
+          meta:
+            external_location: "read_csv('data/raw/{name}.csv', header=true)"

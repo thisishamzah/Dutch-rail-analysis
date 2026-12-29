@@ -1,0 +1,13 @@
+name: rail
+version: "1.0.0"
+profile: rail
+
+vars:
+  "dbt_date:time_zone": "UTC" # dbt_expectations needs this
+
+models:
+  rail:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: external

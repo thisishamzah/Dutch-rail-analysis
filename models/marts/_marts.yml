@@ -1,0 +1,160 @@
+version: 2
+
+models:
+  - name: dim_dates
+    description: One row per day in the train data.
+    columns:
+      - name: date_day
+        data_tests: [unique, not_null]
+
+  - name: dim_stations
+    description: One row per station, with the nearest weather station.
+    columns:
+      - name: station_code
+        data_tests: [unique, not_null]
+      - name: station_type
+        description: NS category, from megastation to facultatiefStation. Empty for stations that opened after September 2023.
+      - name: is_intercity
+        description: The three largest NS categories.
+      - name: weather_station_id
+        description: Nearest KNMI station. Empty for foreign and new stations.
+
+  - name: fct_stops
+    description: One row per train and stop.
+    columns:
+      - name: stop_id
+        data_tests: [unique, not_null]
+      - name: station_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_stations'), field: station_code}
+      - name: service_date
+        description: Day in the timetable. A train after midnight can belong to the day before.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_dates'), field: date_day}
+      - name: planned_at
+        description: Planned arrival in Dutch time, or the departure at the first station.
+        data_tests: [not_null]
+      - name: hour_utc
+        description: Planned hour in UTC, used for the weather.
+      - name: is_cancelled
+        description: The arrival was cancelled, or the departure at the first station.
+        data_tests: [not_null]
+      - name: delay_minutes
+        description: Delay on arrival, or on departure at the first station. Empty for cancelled stops.
+      - name: is_delayed
+        description: Five minutes or more.
+
+  - name: fct_services
+    description: One row per train.
+    columns:
+      - name: service_id
+        data_tests: [unique, not_null]
+      - name: stops
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 2}
+              config: {severity: warn}
+      - name: is_cancelled
+        description: Every stop was cancelled.
+      - name: is_partly_cancelled
+        description: Some stops were cancelled.
+      - name: final_delay_minutes
+        description: Delay at the last stop the train reached.
+
+  - name: fct_disruptions
+    description: One row per disruption announced by NS.
+    columns:
+      - name: disruption_id
+        data_tests: [unique, not_null]
+      - name: cause
+        description: The specific cause, also when NS later replaced it with a general one.
+      - name: started_at
+        description: Dutch time.
+        data_tests: [not_null]
+      - name: duration_minutes
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+
+  - name: bridge_disruption_stations
+    description: One row per disruption and affected station.
+    data_tests:
+      - dbt_expectations.expect_compound_columns_to_be_unique:
+          arguments:
+            column_list: [disruption_id, station_code]
+    columns:
+      - name: disruption_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_disruptions'), field: disruption_id}
+      - name: station_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_stations'), field: station_code}
+              config: {severity: warn}
+
+  - name: fct_weather_hourly
+    description: One row per weather station and hour.
+    data_tests:
+      - dbt_expectations.expect_compound_columns_to_be_unique:
+          arguments:
+            column_list: [weather_station_id, hour_utc]
+    columns:
+      - name: hour_at
+        description: Start of the hour in Dutch time.
+      - name: temperature_c
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: -30, max_value: 45}
+      - name: rain_mm
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 100}
+      - name: wind_gust_kmh
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments: {min_value: 0, max_value: 200}
+
+  - name: fct_station_hours
+    description: One row per station and hour, with trains, disruptions and weather side by side.
+    data_tests:
+      - dbt_expectations.expect_compound_columns_to_be_unique:
+          arguments:
+            column_list: [station_code, hour_utc]
+    columns:
+      - name: station_code
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_stations'), field: station_code}
+      - name: date_day
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_dates'), field: date_day}
+      - name: total_delay_minutes
+        description: Divide by planned minus cancelled trains for the average delay.
+      - name: is_disrupted
+        description: NS had announced a disruption at this station during this hour.
+      - name: weather_type
+        description: One type per hour. Snow comes first, then gusts, heat, frost and rain.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Snow, Strong gusts, Heat, Severe frost, Heavy rain, Rain, Dry, Unknown]
+
+  - name: fct_disruption_impact
+    description: >
+      One row per disruption and period, with the trains at the affected stations in the two hours before,
+      during, and in the two hours after. Only disruptions of up to 24 hours. The normal columns hold the trains to
+      expect without a disruption, at the same station, month, hour and part of the week.
+    data_tests:
+      - dbt_expectations.expect_compound_columns_to_be_unique:
+          arguments:
+            column_list: [disruption_id, period]
+    columns:
+      - name: disruption_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_disruptions'), field: disruption_id}
